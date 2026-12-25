@@ -50,6 +50,19 @@ Edge Function routes (base `https://zmolotveyvkplfrgrqqw.supabase.co/functions/v
 
 No secrets are stored in this repository. The MKD admin password and router network API key are kept in the local handoff/credentials document only.
 
+## Price schedule
+
+| Plan | Price |
+| --- | --- |
+| Daily (`24hr`) | ₦300 |
+| 3 days (`3d`) | ₦900 |
+| 5 days (`5d`) | ₦1,500 |
+| 7 days (`7d`) | ₦2,000 |
+| 30 days (`30d`) | ₦5,000 |
+| POS access | ₦1,000 per 30 days |
+
+Voucher prices are stored in `mkd_networks.plan_prices` and drive voucher revenue statistics. The POS price is stored in `mkd_networks.pos_price` and can also be changed from the POS Clients page; the change applies to future activations/renewals only.
+
 ## POS rules
 
 - Every device reported by the router's POS VLAN inventory is saved immediately with `last_seen = now`, appearing as **pending** (unactivated) or **active** if already paid. Rows are kept forever.
@@ -91,7 +104,22 @@ Schema changes live in `supabase/migrations/` and are applied to Supabase projec
 
 Router scripts are in `mikrotik/`. They are written for the MKD L009 router (LAN `192.168.33.0/24`, POS VLAN `192.168.20.0/24`). Router credentials and the MKD API key are never committed here.
 
-The POS router policy/gating script is installed only after POS VLAN inventory sync has been verified and the treatment of existing POS devices has been approved. Voucher sync can be installed independently and does not affect the POS VLAN.
+| Script | Status / purpose |
+| --- | --- |
+| `mkd-sync.rsc` | Voucher mirror sync, read-only on the router. Scheduler every 2 minutes; does not change hotspot users, profiles, login methods, NAT or firewall. |
+| `mkd-pos-inventory.rsc` | Safe POS VLAN inventory sync. Saves live POS rows and fetches the policy response but changes no firewall or NAT. Scheduler every 30 seconds. |
+| `mkd-pos-gate.rsc` | Prepared POS policy gateway. Rebuilds allow chains from every sync response, enforces expiry locally with the NTP-synchronised clock, and prunes expired rules if the cloud is unreachable. **Not installed** until inventory sync is verified and the treatment of existing POS devices is approved. Disable `mkd-pos-inventory` when enabling this script. |
+| `mkd-licence.rsc` | Optional fail-open hotspot kill-switch for explicit `"active":false`. Does not touch POS gating. Not required for normal MKD operation. |
+
+The POS router policy/gating script is installed only after POS VLAN inventory sync has been verified and the treatment of existing POS devices has been approved. Voucher sync and inventory-only sync run independently and do not affect the POS VLAN.
+
+Gate rollback / emergency bypass:
+
+```text
+/ip firewall filter disable [find where comment="MKD-POS-GATE"]
+```
+
+Full removal commands are documented at the top of `mkd-pos-gate.rsc`.
 
 ## Safety notes
 

@@ -33,12 +33,12 @@ create table if not exists public.mkd_networks (
   name text not null,
   slug text not null unique,
   api_key_hash text not null unique,
-  plan_prices jsonb not null default '{"24hr":200,"7d":800,"30d":3000}'::jsonb,
+  plan_prices jsonb not null default '{"24hr":300,"3d":900,"5d":1500,"7d":2000,"30d":5000}'::jsonb,
   timezone text not null default 'Africa/Lagos',
   status text not null default 'active' check (status in ('active', 'disabled')),
   last_sync timestamptz,
   pos_enabled boolean not null default true,
-  pos_price integer not null default 3000 check (pos_price >= 0),
+  pos_price integer not null default 1000 check (pos_price >= 0),
   pos_last_sync timestamptz,
   created_at timestamptz not null default now()
 );
