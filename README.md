@@ -1,0 +1,100 @@
+# MKD-WiFi Network Control
+
+Standalone dashboard and backend for **MKD-WiFi** (`bawa.dreamhatcher.ink`), built for `sultanate-hub/bawa`.
+
+MKD is a separate network and business from Maktub. This repository does **not** read or write any Maktub tenant, admin, session, network, voucher, POS client or payment table, and Maktub accounts cannot sign in here.
+
+## What is in this repository
+
+| Path | Purpose |
+| --- | --- |
+| `site/` | Static MKD dashboard published by GitHub Pages at `https://bawa.dreamhatcher.ink/` |
+| `supabase/functions/mkd/index.ts` | Isolated MKD Edge Function (`/functions/v1/mkd`) |
+| `supabase/migrations/20261225_mkd_schema.sql` | All `mkd_*` tables, indexes, RLS grants and RPCs |
+| `mikrotik/` | RouterOS scripts for the MKD L009 router |
+| `.github/workflows/pages.yml` | GitHub Pages deployment from `site/` |
+
+## Visual identity
+
+Deep navy glass interface with the MKD hotspot palette (`#15b5c4`, `#62e3d8`, `#93e6ee`), MKD logo, MKD background image and a sidebar control-room layout. It is intentionally not a recolour of the Maktub dashboard.
+
+## Backend isolation
+
+The backend uses only its own `public.mkd_*` objects:
+
+- `mkd_admin_users` / `mkd_admin_sessions` — separate MKD login and sessions (PBKDF2-SHA256 password hashes)
+- `mkd_networks` — MKD network identity and hashed router API key
+- `mkd_mikrotik_users` — voucher mirror synced from the router
+- `mkd_pos_clients` / `mkd_pos_payments` — permanent POS client register and append-only payment ledger
+- `mkd_activity_log` — MKD-only activity feed
+
+Edge Function routes (base `https://zmolotveyvkplfrgrqqw.supabase.co/functions/v1/mkd`):
+
+| Route | Auth | Purpose |
+| --- | --- | --- |
+| `GET /health` | none | Function health |
+| `POST /api/login` | username/password | Create MKD session (`x-session-id`) |
+| `GET /api/networks` | MKD session | MKD network summary for the overview |
+| `GET /api/network/:slug` | MKD session | Voucher stats for one MKD network |
+| `GET /api/network/:slug/users` | MKD session | Paginated/searchable voucher mirror |
+| `GET /api/network/:slug/activity` | MKD session | MKD activity feed |
+| `GET /api/network/:slug/pos` | MKD session | POS stats, client register and recent payments |
+| `POST /api/network/:slug/pos/activate` | MKD session | Mark 30 days paid; renew stacks, stopped/expired starts fresh |
+| `POST /api/network/:slug/pos/stop` | MKD session | Cut internet now and forfeit remaining paid time |
+| `POST /api/network/:slug/pos/rename` | MKD session | Edit the client name beside the device ID |
+| `POST /api/network/:slug/pos/price` | MKD session | Change the 30-day POS price for future payments |
+| `GET /api/network/:slug/pos/payments` | MKD session | Payment ledger |
+| `POST /api/pos/sync?format=text` | `x-api-key` | Router POS VLAN inventory + full allow policy |
+| `POST /api/mikhmon-sync` | `x-api-key` | Router voucher mirror sync |
+| `GET /api/licence` | `x-api-key` | Informational licence status |
+
+No secrets are stored in this repository. The MKD admin password and router network API key are kept in the local handoff/credentials document only.
+
+## POS rules
+
+- Every device reported by the router's POS VLAN inventory is saved immediately with `last_seen = now`, appearing as **pending** (unactivated) or **active** if already paid. Rows are kept forever.
+- **Activate** confirms a payment, records it in `mkd_pos_payments` and extends access by 30 days:
+  - pending/expired client → 30 days from now
+  - active client → 30 days added on top of the remaining expiry
+  - stopped client → fresh 30 days from now (stopped time is not restored)
+- **Stop** sets `stopped_at` immediately. The client is removed from the policy on the next router sync; remaining paid time is forfeited.
+- All clients and all-time revenue remain saved permanently.
+- Changing the 30-day price affects future activations/renewals only; past payments keep their recorded amount.
+
+Router POS sync contract:
+
+```
+POST /api/pos/sync?format=text
+x-api-key: <MKD network API key>
+Accept: text/plain
+
+C|MAC|IP|HOSTNAME
+```
+
+Response starts with `OK|serverEpoch|received|policyCount`, followed by `M|MAC|expiresEpoch|name` lines for unstopped, unexpired clients only. If the router reports no inventory, the response still carries the full current allow policy.
+
+The router script rebuilds the policy on every poll and must enforce expiry locally using NTP.
+
+## Deployment
+
+GitHub Pages deploys automatically from `main` via `.github/workflows/pages.yml` (artifact path `site/`).
+
+The Edge Function is deployed separately with the Supabase CLI:
+
+```powershell
+supabase functions deploy mkd --project-ref zmolotveyvkplfrgrqqw --no-verify-jwt
+```
+
+Schema changes live in `supabase/migrations/` and are applied to Supabase project `zmolotveyvkplfrgrqqw`.
+
+## Router setup
+
+Router scripts are in `mikrotik/`. They are written for the MKD L009 router (LAN `192.168.33.0/24`, POS VLAN `192.168.20.0/24`). Router credentials and the MKD API key are never committed here.
+
+The POS router policy/gating script is installed only after POS VLAN inventory sync has been verified and the treatment of existing POS devices has been approved. Voucher sync can be installed independently and does not affect the POS VLAN.
+
+## Safety notes
+
+- This dashboard is for MKD only. Do not point Maktub router scripts, Maktub tenants or Maktub admins at the MKD function or tables.
+- Live POS gating/cutover must not be enabled before inventory sync is checked on the router and existing POS devices are approved for treatment.
+- Never commit API keys, passwords, session IDs or private keys.

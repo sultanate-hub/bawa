@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050b14">
+  <title>MKD-WiFi — Network Control</title>
+  <meta name="description" content="MKD-WiFi private network dashboard for hotspot vouchers, POS clients, payments and revenue.">
+  <link rel="icon" type="image/png" href="logo.png">
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true">
+    <div class="backdrop__photo"></div>
+    <div class="backdrop__veil"></div>
+  </div>
+
+  <!-- ============================== LOGIN ============================== -->
+  <section id="loginView" class="login">
+    <div class="login__frame">
+      <div class="login__intro">
+        <div class="logo-ring">
+          <img src="logo.png" alt="MKD logo">
+        </div>
+        <p class="eyebrow">MKD-WiFi · Network Control</p>
+        <h1>Your network,<br><span>clearly in view.</span></h1>
+        <p class="login__lead">Voucher activity, POS clients, payments and revenue — one private control room built for MKD.</p>
+        <div class="login__chips" aria-hidden="true">
+          <span>Voucher sync</span>
+          <span>Live POS register</span>
+          <span>Revenue ledger</span>
+        </div>
+      </div>
+
+      <div class="login__panel">
+        <p class="eyebrow">Private access</p>
+        <h2>Sign in to MKD</h2>
+        <p class="login__note">Use your MKD administrator account. Maktub accounts do not work here.</p>
+        <form id="loginForm" autocomplete="off">
+          <label for="u">Username</label>
+          <input id="u" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+          <label for="p">Password</label>
+          <input id="p" name="password" type="password" autocomplete="current-password" required>
+          <div class="err" id="loginErr" role="alert"></div>
+          <button class="btn btn-primary btn-block" id="loginBtn" type="submit">Enter control room</button>
+        </form>
+        <p class="login__foot">Separate from Maktub · MKD-WiFi dashboard</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================== APP =============================== -->
+  <div id="appView" class="app hidden">
+    <aside class="sidebar">
+      <div class="sidebar__brand">
+        <div class="brand-mark"><img src="logo.png" alt="MKD logo"></div>
+        <div>
+          <div class="brand-name">MKD<span>-WiFi</span></div>
+          <small>Network Control</small>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="Dashboard">
+        <button id="sideOverview" class="side-link is-active" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h7V4H4v9Zm0 7h7v-5H4v5Zm9 0h7v-9h-7v9Zm0-16v5h7V4h-7Z"/></svg>
+          Overview
+        </button>
+        <button id="sidePos" class="side-link" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H4V5Zm0 12h16v2H4v-2Zm5-8h6v2H9V9Z"/></svg>
+          POS Clients
+        </button>
+      </nav>
+
+      <div class="side-status">
+        <div class="side-status__row"><span class="pulse"></span><span id="sideStatus">Connected</span></div>
+        <small id="sideLast">Waiting for data</small>
+      </div>
+
+      <div class="side-spacer"></div>
+
+      <div class="side-user">
+        <small>Signed in as</small>
+        <strong id="sideUser">—</strong>
+      </div>
+      <div class="side-tools">
+        <button id="sideRefresh" type="button">Refresh</button>
+        <button id="sidePw" type="button">Password</button>
+        <button id="sideLogout" class="danger-ghost" type="button">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <main class="content">
+        <!-- ========================= OVERVIEW ========================= -->
+        <section id="cardsView" class="view">
+          <header class="view-head">
+            <div>
+              <p class="eyebrow">MKD-WiFi · Command centre</p>
+              <h1>Network overview</h1>
+              <p class="sub" id="cardsSub">Loading…</p>
+            </div>
+            <span class="live-chip"><span class="pulse"></span>Live</span>
+          </header>
+          <div class="summary-strip" id="overviewSummary"></div>
+          <div class="network-grid" id="cardsGrid"></div>
+        </section>
+
+        <!-- ========================== NETWORK ========================== -->
+        <section id="networkView" class="view hidden">
+          <button class="back-link" id="backBtn" type="button">← All networks</button>
+          <header class="view-head">
+            <div>
+              <p class="eyebrow">Voucher network</p>
+              <h1 id="netTitle">Network</h1>
+              <p class="sub" id="netSub"></p>
+            </div>
+            <div class="view-actions hidden" id="netActions">
+              <button class="btn btn-primary" id="posOpenBtn" type="button">Open POS clients →</button>
+            </div>
+          </header>
+
+          <div class="stat-grid" id="netStats"></div>
+
+          <div class="split">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Hotspot users</h2>
+                  <p>Live voucher mirror from the router</p>
+                </div>
+              </div>
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm0-2a8 8 0 1 1-4.9 14.3l-4 4-1.4-1.4 4-4A8 8 0 0 1 10 2Z"/></svg>
+                  <input id="search" type="search" placeholder="Search user or MAC" autocomplete="off" spellcheck="false" aria-label="Search hotspot users">
+                </div>
+                <div class="tabs" id="statusTabs">
+                  <button class="tab is-active" data-status="all" type="button">All</button>
+                  <button class="tab" data-status="online" type="button">Online</button>
+                  <button class="tab" data-status="active" type="button">Active</button>
+                  <button class="tab" data-status="expired" type="button">Expired</button>
+                  <button class="tab" data-status="unused" type="button">Unused</button>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="data-table users-table">
+                  <thead>
+                    <tr><th>Username</th><th>Plan</th><th>MAC</th><th>Status</th><th>Expires</th><th>Last seen</th></tr>
+                  </thead>
+                  <tbody id="usersBody"></tbody>
+                </table>
+              </div>
+              <div class="pager">
+                <span id="pageInfo">—</span>
+                <div class="pager__btns">
+                  <button id="prevPage" type="button">Prev</button>
+                  <button id="nextPage" type="button">Next</button>
+                </div>
+              </div>
+            </section>
+
+            <aside class="panel activity-panel">
+              <div class="panel-head">
+                <div>
+                  <h2>Activity</h2>
+                  <p>Latest sync and POS events</p>
+                </div>
+              </div>
+              <div class="activity" id="activityList"></div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ============================ POS ============================ -->
+        <section id="posView" class="view hidden">
+          <button class="back-link" id="posBackBtn" type="button">← Network overview</button>
+          <header class="view-head">
+            <div>
+              <p class="eyebrow">POS VLAN · Live client register</p>
+              <h1 id="posTitle">POS Clients</h1>
+              <p class="sub" id="posSub">Loading…</p>
+            </div>
+          </header>
+
+          <div class="price-bar">
+            <div class="price-bar__text">
+              <strong>30-day access price</strong>
+              <span>Applies to future activations and renewals. Payments already recorded never change.</span>
+            </div>
+            <div class="price-control">
+              <span>₦</span>
+              <input id="posPriceInput" type="number" min="0" step="50" inputmode="numeric" aria-label="30-day POS price in naira">
+              <button class="btn btn-soft" id="posPriceSave" type="button">Save price</button>
+            </div>
+          </div>
+
+          <div class="stat-grid pos-stat-grid" id="posStats"></div>
+
+          <section class="panel pos-panel">
+            <div class="panel-head">
+              <div>
+                <h2>POS clients</h2>
+                <p>Every device found on the POS VLAN is saved here the moment the router syncs — even before activation.</p>
+              </div>
+            </div>
+            <div class="toolbar">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm0-2a8 8 0 1 1-4.9 14.3l-4 4-1.4-1.4 4-4A8 8 0 0 1 10 2Z"/></svg>
+                <input id="posSearch" type="search" placeholder="Search name, MAC or IP" autocomplete="off" spellcheck="false" aria-label="Search POS clients">
+              </div>
+              <div class="tabs" id="posTabs">
+                <button class="tab is-active" data-status="all" type="button">All</button>
+                <button class="tab" data-status="online" type="button">Online</button>
+                <button class="tab" data-status="active" type="button">Active</button>
+                <button class="tab" data-status="pending" type="button">Pending</button>
+                <button class="tab" data-status="expired" type="button">Expired</button>
+                <button class="tab" data-status="stopped" type="button">Stopped</button>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table pos-table">
+                <thead>
+                  <tr><th>Client name / device</th><th>IP address</th><th>State</th><th>Access expiry</th><th>Last seen</th><th>Actions</th></tr>
+                </thead>
+                <tbody id="posBody"></tbody>
+              </table>
+            </div>
+            <div class="pager">
+              <span id="posPageInfo">—</span>
+              <div class="pager__btns">
+                <button id="posPrev" type="button">Prev</button>
+                <button id="posNext" type="button">Next</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel pos-panel">
+            <div class="panel-head">
+              <div>
+                <h2>Payment ledger</h2>
+                <p>All-time POS income — every activation and renewal is kept permanently.</p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table pay-table">
+                <thead>
+                  <tr><th>Paid</th><th>Client</th><th>Device ID</th><th>Type</th><th>Amount</th><th>New expiry</th><th>Recorded by</th></tr>
+                </thead>
+                <tbody id="posPayBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ============================ OVERLAYS ============================ -->
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="modal__card">
+      <div class="modal__mark" id="confirmMark">!</div>
+      <h3 id="confirmTitle">Confirm</h3>
+      <p id="confirmText"></p>
+      <div class="kv" id="confirmKv"></div>
+      <div class="err" id="confirmErr"></div>
+      <div class="modal__actions">
+        <button class="btn btn-ghost" id="confirmCancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="confirmOk" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pwModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pwTitle">
+    <div class="modal__card">
+      <div class="modal__mark">⌘</div>
+      <h3 id="pwTitle">Change password</h3>
+      <p>Other active MKD sessions will be signed out after the change.</p>
+      <label for="pwCurrent">Current password</label>
+      <input id="pwCurrent" type="password" autocomplete="current-password">
+      <label for="pwNew">New password</label>
+      <input id="pwNew" type="password" autocomplete="new-password" placeholder="At least 8 characters">
+      <div class="err" id="pwErr"></div>
+      <div class="modal__actions">
+        <button class="btn btn-ghost" id="pwCancel" type="button">Cancel</button>
+        <button class="btn btn-primary" id="pwSave" type="button">Save password</button>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

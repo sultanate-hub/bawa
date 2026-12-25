@@ -1,0 +1,4 @@
+project_id = "zmolotveyvkplfrgrqqw"
+
+[functions.mkd]
+verify_jwt = false
