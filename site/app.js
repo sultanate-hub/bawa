@@ -969,7 +969,6 @@ function openPwModal() {
   setTimeout(() => $("pwCurrent").focus(), 30);
 }
 $("sidePw").addEventListener("click", openPwModal);
-$("topPwBtn").addEventListener("click", openPwModal);
 $("pwCancel").addEventListener("click", () => $("pwModal").classList.add("hidden"));
 $("pwModal").addEventListener("click", (e) => { if (e.target === $("pwModal")) $("pwModal").classList.add("hidden"); });
 $("pwSave").addEventListener("click", async () => {

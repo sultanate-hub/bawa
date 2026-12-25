@@ -292,12 +292,6 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
 .view-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
 .view-head h1 { margin-top: 8px; font-size: clamp(28px, 3.2vw, 42px); font-weight: 800; line-height: 1.04; letter-spacing: -0.3px; }
 .view-actions { display: flex; align-items: center; gap: 10px; padding-top: 24px; flex-wrap: wrap; justify-content: flex-end; }
-.head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; padding-top: 16px; }
-.btn-head {
-  min-height: 38px; padding: 8px 14px; font-size: 12.5px; color: var(--sky);
-  border-color: var(--line-strong); background: rgba(147, 230, 238, 0.07);
-}
-.btn-head:hover:not(:disabled) { color: var(--text); background: rgba(98, 227, 216, 0.14); }
 .side-status small + small { margin-top: 4px; }
 .live-chip {
   display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; padding: 8px 13px;
@@ -562,7 +556,6 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
   .login__panel { padding: 30px 26px 28px; }
   .view-head { flex-direction: column; }
   .view-actions { padding-top: 0; justify-content: flex-start; }
-  .head-actions { padding-top: 0; justify-content: flex-start; }
   .live-chip { margin-top: 0; }
   .network-grid { grid-template-columns: 1fr; }
   .toolbar { align-items: stretch; }
