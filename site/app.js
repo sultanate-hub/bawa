@@ -13,6 +13,7 @@ let sid = sessionStorage.getItem(SID_KEY) || "";
 
 const state = {
   networks: [],
+  subscription: null,
   view: "cards",
   net: { slug: "", page: 1, pages: 1, status: "all", search: "" },
   pos: { slug: "", page: 1, pages: 1, status: "all", search: "", data: null, busy: false, req: 0 },
@@ -76,6 +77,30 @@ function notify(msg) {
   toastTimer = setTimeout(() => t.classList.remove("show"), 3000);
 }
 
+function resetPwToggles() {
+  document.querySelectorAll(".pw-toggle").forEach((btn) => {
+    const input = $(btn.dataset.target);
+    if (input) input.type = "password";
+    btn.classList.remove("is-visible");
+    btn.setAttribute("aria-pressed", "false");
+    btn.setAttribute("aria-label", "Show password");
+    btn.title = "Show password";
+  });
+}
+document.querySelectorAll(".pw-toggle").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const input = $(btn.dataset.target);
+    if (!input) return;
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    btn.classList.toggle("is-visible", show);
+    btn.setAttribute("aria-pressed", show ? "true" : "false");
+    btn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    btn.title = show ? "Hide password" : "Show password";
+    try { input.focus({ preventScroll: true }); } catch (_) { input.focus(); }
+  });
+});
+
 function clearTimers() {
   Object.keys(state.timers).forEach((k) => {
     if (state.timers[k]) clearInterval(state.timers[k]);
@@ -96,10 +121,15 @@ function endSession(message = "") {
   state.net = { slug: "", page: 1, pages: 1, status: "all", search: "" };
   state.view = "cards";
   state.networks = [];
+  state.subscription = null;
   $("appView").classList.add("hidden");
+  $("payView").classList.add("hidden");
   $("loginView").classList.remove("hidden");
   $("loginErr").textContent = message || "";
   $("p").value = "";
+  $("sideSubLine").textContent = "Subscription loading…";
+  $("payErr").textContent = "";
+  resetPwToggles();
   try { $("u").focus(); } catch (_) {}
 }
 
@@ -122,6 +152,13 @@ async function api(path, opts = {}) {
     err.status = 401;
     throw err;
   }
+  if (res.status === 402) {
+    showPay(data && typeof data === "object" ? data : {}, false);
+    const err = new Error("subscription");
+    err.status = 402;
+    err.code = "subscription";
+    throw err;
+  }
   if (!res.ok) {
     const err = new Error(data?.error || "Request failed (" + res.status + ")");
     err.status = res.status;
@@ -138,11 +175,56 @@ function showView(name) {
   });
   $("sideOverview").classList.toggle("is-active", name === "cards" || name === "network");
   $("sidePos").classList.toggle("is-active", name === "pos");
+  $("sideSub").classList.remove("is-active");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 function touchLast(label = "Updated") {
   $("sideLast").textContent = label + " at " + clockNow();
   $("sideStatus").textContent = "Connected";
+}
+
+/* ------------------------------ subscription gate ------------------------------ */
+function showPay(data = {}, canBack = false) {
+  clearTimers();
+  closeConfirm();
+  $("pwModal").classList.add("hidden");
+  const active = data?.active === true;
+  const amount = Number(data?.amount_due ?? data?.monthly_amount ?? 5000);
+  const configured = data?.configured !== false;
+  $("payTitle").textContent = active ? "Subscription active" : (data?.status === "locked" ? "Subscription locked" : "Subscription due");
+  $("payLead").textContent = active
+    ? "Your MKD dashboard and network are active. You can renew early — a confirmed payment extends access to the next 1st of the month."
+    : "The MKD dashboard is locked until the monthly subscription is paid. Access unlocks automatically as soon as Squad confirms payment.";
+  $("payAmount").textContent = money(amount);
+  const meta = [];
+  if (active) meta.push(["Active until", data?.paid_until ? when(data.paid_until, true) : "—"]);
+  else meta.push(["Due since", data?.paid_until ? when(data.paid_until, true) : "—"]);
+  meta.push(["Billing cycle", "1st of every month, 00:00 WAT"]);
+  meta.push(["Grace period", "None"]);
+  if (!configured) meta.push(["Payment status", "Not configured"]);
+  $("payMeta").innerHTML = meta.map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("");
+  $("payBtn").textContent = active ? "Renew early · " + money(amount) : "Pay " + money(amount) + " with Squad";
+  $("payBtn").disabled = !configured;
+  $("payErr").textContent = configured ? "" : "Payment provider is not configured. Contact the administrator.";
+  $("payEmail").value = "";
+  $("payBack").classList.toggle("hidden", !canBack);
+  $("payRefresh").classList.toggle("hidden", active);
+  $("appView").classList.add("hidden");
+  $("loginView").classList.add("hidden");
+  $("payView").classList.remove("hidden");
+  $("sideOverview").classList.remove("is-active");
+  $("sidePos").classList.remove("is-active");
+  $("sideSub").classList.add("is-active");
+  window.scrollTo({ top: 0 });
+}
+function renderSubscriptionLine(sub) {
+  const el = $("sideSubLine");
+  if (!el) return;
+  if (!sub) { el.textContent = "Subscription status unavailable"; return; }
+  const due = sub.paid_until ? whenDate(sub.paid_until) : "—";
+  el.textContent = sub.active
+    ? "Subscription active to " + due
+    : "Subscription due since " + due;
 }
 
 /* ------------------------------ login ------------------------------ */
@@ -174,9 +256,13 @@ $("loginForm").addEventListener("submit", async (e) => {
     $("loginView").classList.add("hidden");
     await boot();
   } catch (ex) {
-    if (sid) endSession("");
-    err.textContent = ex.message === "unauthorized" ? "Your session has ended. Sign in again." : (ex.message || "Sign in failed");
-    $("loginView").classList.remove("hidden");
+    if (ex.status === 402 || ex.code === "subscription") {
+      // Subscription gate is displayed by api()/showPay; keep the session for payment.
+    } else {
+      if (sid) endSession("");
+      err.textContent = ex.message === "unauthorized" ? "Your session has ended. Sign in again." : (ex.message || "Sign in failed");
+      $("loginView").classList.remove("hidden");
+    }
   } finally {
     btn.disabled = false;
     btn.textContent = "Enter control room";
@@ -200,12 +286,16 @@ async function boot() {
   clearTimers();
   closeConfirm();
   $("pwModal").classList.add("hidden");
+  resetPwToggles();
   const d = await api("/api/networks");
   state.networks = Array.isArray(d.networks) ? d.networks : [];
+  state.subscription = d.subscription || null;
   $("sideUser").textContent = sessionStorage.getItem(USER_KEY) || "MKD admin";
   $("sideStatus").textContent = "Connected";
+  renderSubscriptionLine(state.subscription);
   state.net = { slug: "", page: 1, pages: 1, status: "all", search: "" };
   resetPosState();
+  $("payView").classList.add("hidden");
   $("appView").classList.remove("hidden");
   $("loginView").classList.add("hidden");
   renderOverview();
@@ -315,7 +405,8 @@ function planName(p) { return PLAN_NAMES[p] || p || "—"; }
 function statusPill(u) {
   if (u.used === false) return '<span class="pill unused">Unused</span>';
   if (u.online) return '<span class="pill online">Online</span>';
-  if (u.status === "expired") return '<span class="pill expired">Expired</span>';
+  const ended = u.expires_at && new Date(u.expires_at).getTime() <= Date.now();
+  if (u.status === "expired" || ended) return '<span class="pill expired">Expired</span>';
   return '<span class="pill active">Active</span>';
 }
 
@@ -784,6 +875,74 @@ $("posPriceInput").addEventListener("keydown", (e) => {
   if (e.key === "Enter") { e.preventDefault(); $("posPriceSave").click(); }
 });
 
+/* ------------------------------ subscription / pay ------------------------------ */
+$("sideSub").addEventListener("click", async () => {
+  try {
+    const d = await api("/api/subscription/status");
+    showPay(d, d.active === true);
+  } catch (ex) {
+    if (ex.status !== 401 && ex.status !== 402) notify(ex.message || "Could not load subscription status");
+  }
+});
+
+$("payBtn").addEventListener("click", async () => {
+  const btn = $("payBtn");
+  const err = $("payErr");
+  err.textContent = "";
+  if (!sid) { endSession("Sign in to continue."); return; }
+  const label = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = "Opening Squad checkout…";
+  try {
+    const d = await api("/api/subscription/initiate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: $("payEmail").value.trim() }),
+    });
+    if (!d?.checkout_url) throw new Error("Could not start checkout");
+    window.location.href = d.checkout_url;
+  } catch (ex) {
+    if (ex.status !== 401 && ex.status !== 402) {
+      err.textContent = ex.message || "Could not start checkout";
+      btn.disabled = false;
+      btn.textContent = label;
+    }
+  }
+});
+
+$("payRefresh").addEventListener("click", async () => {
+  const btn = $("payRefresh");
+  const err = $("payErr");
+  err.textContent = "";
+  btn.disabled = true;
+  try {
+    const res = await fetch(API + "/api/subscription/status", { headers: { Accept: "application/json" } });
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(d.error || "Could not check payment status");
+    if (d.active === true) {
+      window.location.href = location.pathname + "?subscribed=1";
+    } else {
+      err.textContent = "Payment not confirmed yet. If you just paid, wait a few seconds and check again.";
+    }
+  } catch (ex) {
+    err.textContent = ex.message || "Could not check payment status";
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$("payBack").addEventListener("click", async () => {
+  try {
+    await boot();
+  } catch (ex) {
+    if (ex.status !== 402 && ex.status !== 401) notify(ex.message || "Could not reload dashboard");
+  }
+});
+
+$("payLogout").addEventListener("click", async () => {
+  try { await api("/api/logout", { method: "POST" }); } catch (_) {}
+  endSession("");
+});
+
 /* ------------------------------ sidebar tools ------------------------------ */
 $("sideRefresh").addEventListener("click", async () => {
   const btn = $("sideRefresh");
@@ -801,13 +960,16 @@ $("sideRefresh").addEventListener("click", async () => {
   }
 });
 
-$("sidePw").addEventListener("click", () => {
+function openPwModal() {
+  resetPwToggles();
   $("pwErr").textContent = "";
   $("pwCurrent").value = "";
   $("pwNew").value = "";
   $("pwModal").classList.remove("hidden");
   setTimeout(() => $("pwCurrent").focus(), 30);
-});
+}
+$("sidePw").addEventListener("click", openPwModal);
+$("topPwBtn").addEventListener("click", openPwModal);
 $("pwCancel").addEventListener("click", () => $("pwModal").classList.add("hidden"));
 $("pwModal").addEventListener("click", (e) => { if (e.target === $("pwModal")) $("pwModal").classList.add("hidden"); });
 $("pwSave").addEventListener("click", async () => {
@@ -843,6 +1005,9 @@ document.addEventListener("keydown", (e) => {
 
 /* ------------------------------ start ------------------------------ */
 (async () => {
+  const params = new URLSearchParams(location.search);
+  const subscribed = params.get("subscribed");
+  if (subscribed) history.replaceState({}, "", location.pathname);
   if (!sid) {
     $("loginView").classList.remove("hidden");
     try { $("u").focus(); } catch (_) {}
@@ -850,7 +1015,19 @@ document.addEventListener("keydown", (e) => {
   }
   try {
     await boot();
+    if (subscribed) setTimeout(() => notify("Payment confirmed — your MKD dashboard is unlocked."), 400);
   } catch (ex) {
+    if (ex.status === 402 || ex.code === "subscription") {
+      if (subscribed) {
+        setTimeout(() => {
+          const e = $("payErr");
+          if (e && !$("payView").classList.contains("hidden")) {
+            e.textContent = "Payment is still being confirmed. Wait a moment, then choose Check payment status.";
+          }
+        }, 250);
+      }
+      return;
+    }
     if (ex.status !== 401) endSession("");
     $("loginView").classList.remove("hidden");
     $("loginErr").textContent = ex.message === "unauthorized" ? "Your session has ended. Sign in again." : (ex.message || "Could not load dashboard");

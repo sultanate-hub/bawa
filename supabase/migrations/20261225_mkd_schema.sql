@@ -628,7 +628,13 @@ language sql stable as $$
          f.expires_at, f.first_login_at, f.last_seen, f.used, f.is_online,
          count(*) over() as total_count
   from filtered f
-  order by (f.last_seen is null), f.last_seen desc, f.username asc
+  order by
+    case
+      when f.used and f.status = 'active' and (f.expires_at is null or f.expires_at > now()) then 0
+      when f.used and (f.status = 'expired' or (f.expires_at is not null and f.expires_at <= now())) then 1
+      else 2
+    end,
+    (f.last_seen is null), f.last_seen desc, f.username asc
   limit greatest(p_limit, 1) offset greatest(p_offset, 0);
 $$;
 

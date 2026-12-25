@@ -1,21 +1,24 @@
 # =====================================================================
-# MKD-WiFi - optional licence / kill-switch (fail-open)
+# MKD-WiFi - subscription licence gate for the hotspot (fail-open)
 # ---------------------------------------------------------------------
-# MKD has no monthly subscription lock; the MKD Edge Function's
-# /api/licence returns "active":true while the MKD network row is active.
-# This script is an optional emergency kill-switch for the hotspot side:
+# The MKD Edge Function's /api/licence returns "active":true while the
+# MKD subscription is active (status=active and paid_until > now) and
+# the MKD network row is active. Once the N5,000 monthly subscription is
+# due (1st of the month, 00:00 WAT, no grace) it returns "active":false.
 #
-#   explicit "active":false -> normal login methods are restored to
-#       cookie,http-chap,http-pap,mac-cookie (never downgraded), the
-#       hotspot is cut off with a top srcnat block + forward drop, and
-#       active sessions/cookies are removed.
+#   explicit "active":false -> the hotspot is cut off with a top srcnat
+#       block + forward drop, login methods are set to empty, and active
+#       sessions/cookies are removed.
+#   explicit "active":true  -> normal login methods are restored to
+#       cookie,http-chap,http-pap,mac-cookie (never downgraded), blocks
+#       are disabled and the normal hotspot page stays in place.
 #   any other answer / network error -> FAIL-OPEN (hotspot left as is).
 #
 # It does NOT touch the POS VLAN, POS gate chains, MKD users or MKD
 # voucher data, and it does not download or swap any maintenance page.
 # Each network has its own licence endpoint and key.
 #
-# INSTALL (only if a hotspot kill-switch is wanted):
+# INSTALL / REINSTALL on the MKD router:
 #   1. Replace apiKey with the MKD-WiFi network API key.
 #   2. /system script add name=mkd-licence \
 #        source=[/file get mkd-licence.rsc contents] \

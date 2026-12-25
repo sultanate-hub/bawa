@@ -15,6 +15,18 @@ const CORS_ORIGINS = (Deno.env.get("MKD_CORS_ORIGINS") ||
   "https://bawa.dreamhatcher.ink,http://localhost:8000,http://127.0.0.1:8000")
   .split(",").map((s) => s.trim()).filter(Boolean);
 const DEFAULT_ORIGIN = "https://bawa.dreamhatcher.ink";
+const MKD_SITE_ID = "mkd";
+const MKD_PUBLIC_BASE = (Deno.env.get("MKD_PUBLIC_BASE_URL") ||
+  "https://zmolotveyvkplfrgrqqw.supabase.co/functions/v1/mkd").replace(/\/$/, "");
+const SQUAD_BASE = (Deno.env.get("MKD_SQUAD_BASE_URL") || Deno.env.get("SQUAD_BASE_URL") ||
+  "https://api-d.squadco.com").replace(/\/$/, "");
+// Shared Dream Hatcher Squad account, same secret names as the existing
+// subscription setup. MKD-specific env vars win if they are ever added.
+const SUB_SECRET = Deno.env.get("MKD_SUBSCRIPTION_SQUAD_SECRET_KEY") ||
+  Deno.env.get("SUBSCRIPTION_SQUAD_SECRET_KEY") || Deno.env.get("SQUAD_SECRET_KEY") || "";
+const SUB_EMAIL = Deno.env.get("MKD_SUB_EMAIL") || Deno.env.get("SUB_EMAIL") || "";
+const CRON_KEY = Deno.env.get("MKD_CRON_API_KEY") || Deno.env.get("CRON_API_KEY") || "";
+const SUB_FORWARD_URL = Deno.env.get("MKD_SUB_FORWARD_WEBHOOK_URL") || "";
 
 // ---------- basic helpers ----------
 function hex(bytes: Uint8Array): string {
@@ -104,6 +116,23 @@ function safeEqual(a: Uint8Array, b: Uint8Array): boolean {
   for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
   return diff === 0;
 }
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function hmacSha512Hex(secret: string, message: string): Promise<string> {
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-512" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
+  return hex(new Uint8Array(sig));
+}
 async function deriveBits(password: string, salt: Uint8Array, iterations: number): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits(
@@ -172,6 +201,286 @@ async function networkByKey(req: Request): Promise<any | null> {
   const hash = await sha256hex(key);
   const rows = await sbGet("mkd_networks", { api_key_hash: `eq.${hash}`, select: "*", limit: "1" });
   return rows[0] || null;
+}
+
+// ---------- subscription (MKD-only, N5,000/month, due 1st 00:00 WAT) ----------
+async function getSubscription(): Promise<any> {
+  const rows = await sbGet("mkd_subscription", { id: "eq.1", select: "*", limit: "1" });
+  if (!rows[0]) throw new Error("MKD subscription not configured");
+  return rows[0];
+}
+function subscriptionActive(sub: any): boolean {
+  return !!sub && sub.status === "active" && new Date(sub.paid_until).getTime() > Date.now();
+}
+function subscriptionAmount(sub: any): number {
+  return Number(sub?.monthly_amount || 500000);
+}
+function subscriptionGate(sub: any): Record<string, unknown> {
+  const amount = Math.round(subscriptionAmount(sub) / 100);
+  return {
+    success: false,
+    error: "subscription_required",
+    active: false,
+    status: sub?.status === "locked" ? "locked" : "expired",
+    paid_until: sub?.paid_until ?? null,
+    monthly_amount: amount,
+    amount_due: amount,
+    billing_day: "1st of every month, 00:00 WAT",
+    configured: !!SUB_SECRET,
+  };
+}
+function subscriptionStatusPayload(sub: any): Record<string, unknown> {
+  const active = subscriptionActive(sub);
+  const amount = Math.round(subscriptionAmount(sub) / 100);
+  return {
+    site: MKD_SITE_ID,
+    active,
+    status: active ? "active" : (sub.status === "locked" ? "locked" : "expired"),
+    paid_until: sub.paid_until,
+    monthly_amount: amount,
+    amount_due: amount,
+    billing_day: "1st of every month, 00:00 WAT",
+    start_at: "2027-02-01T00:00:00+01:00",
+    grace: "none",
+    configured: !!SUB_SECRET,
+    server_time: new Date().toISOString(),
+  };
+}
+function parseMeta(meta: unknown): Record<string, any> {
+  if (!meta) return {};
+  if (typeof meta === "string") {
+    try {
+      const parsed = JSON.parse(meta);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+  return typeof meta === "object" ? meta as Record<string, any> : {};
+}
+async function verifySubSquad(ref: string): Promise<any | null> {
+  if (!SUB_SECRET || !ref) return null;
+  const r = await fetch(`${SQUAD_BASE}/transaction/verify/${encodeURIComponent(ref)}`, {
+    headers: { Authorization: `Bearer ${SUB_SECRET}`, Accept: "application/json" },
+  });
+  const data = await r.json().catch(() => ({}));
+  return data?.data || null;
+}
+async function applySubscriptionPayment(
+  ref: string,
+  amountPaid: number,
+  tokenId: string | null,
+  email: string | null,
+  raw: unknown,
+): Promise<any> {
+  const result = await sbRpc("mkd_apply_subscription_payment", {
+    p_reference: String(ref || ""),
+    p_paid_amount: Math.round(Number(amountPaid) || 0),
+    p_token_id: tokenId || null,
+    p_email: email || null,
+    p_raw: raw ?? null,
+  });
+  return result || { applied: false, already_paid: false };
+}
+async function subscriptionStatus(req: Request): Promise<Response> {
+  const sub = await getSubscription();
+  return json(subscriptionStatusPayload(sub), 200, req);
+}
+async function subscriptionInitiate(req: Request, session: any): Promise<Response> {
+  if (!SUB_SECRET) {
+    return json({ error: "Subscription payments are not configured." }, 503, req);
+  }
+  const body = await req.json().catch(() => ({}));
+  const sub = await getSubscription();
+  const amount = subscriptionAmount(sub); // kobo, server-side fixed monthly amount
+  const email = String(body.email || sub.email || SUB_EMAIL || "").trim();
+  if (!email) return json({ error: "A receipt email is required" }, 400, req);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return json({ error: "Enter a valid receipt email" }, 400, req);
+  }
+  const reference = "MKD" + Date.now().toString(36).toUpperCase() + randHex(3).toUpperCase();
+  try {
+    const res = await fetch(`${SQUAD_BASE}/transaction/initiate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${SUB_SECRET}` },
+      body: JSON.stringify({
+        amount,
+        email,
+        currency: "NGN",
+        initiate_type: "inline",
+        transaction_ref: reference,
+        customer_name: "MKD-WiFi",
+        callback_url: `${MKD_PUBLIC_BASE}/subscription-callback`,
+        payment_channels: ["card", "bank", "transfer"],
+        metadata: { kind: "subscription", site: MKD_SITE_ID },
+        pass_charge: true,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.data?.checkout_url) {
+      console.error("MKD subscription initiate failed", res.status, data?.message || "no checkout_url");
+      return json({
+        error: "Could not start checkout",
+        details: data?.message || "Payment provider rejected the request",
+      }, 502, req);
+    }
+    await sbPost("mkd_subscription_payments", {
+      reference,
+      amount,
+      status: "pending",
+      kind: "checkout",
+      email,
+    });
+    await sbPost("mkd_activity_log", {
+      network_id: null,
+      level: "subscription",
+      message: `Checkout started - NGN ${Math.round(amount / 100).toLocaleString()} MKD monthly subscription`,
+      ref: reference,
+      username: session?.username || null,
+    });
+    return json({
+      success: true,
+      checkout_url: data.data.checkout_url,
+      reference,
+      amount: Math.round(amount / 100),
+    }, 200, req);
+  } catch (e) {
+    console.error("MKD subscription initiate", e);
+    return json({ error: "Payment provider error" }, 502, req);
+  }
+}
+async function subscriptionWebhook(req: Request): Promise<Response> {
+  const raw = await req.text();
+  const received = (req.headers.get("x-squad-encrypted-body") || "").toUpperCase();
+  const computed = SUB_SECRET ? (await hmacSha512Hex(SUB_SECRET, raw)).toUpperCase() : "";
+  if (!SUB_SECRET || !received || !timingSafeEqualStr(computed, received)) {
+    return new Response("Invalid signature", { status: 400 });
+  }
+  let body: any;
+  try {
+    body = JSON.parse(raw);
+  } catch (_) {
+    return new Response("Invalid payload", { status: 400 });
+  }
+  const { Event, Body } = body || {};
+  const meta = parseMeta(Body?.meta);
+  const isMkdSubscription = meta.kind === "subscription" && meta.site === MKD_SITE_ID;
+
+  // Shared Squad account relay pattern: if this webhook receives events for
+  // other businesses (different metadata), optionally forward the identical
+  // raw body + signature to the configured relay target. No target configured
+  // means those events are acknowledged and ignored.
+  if (!isMkdSubscription) {
+    if (SUB_FORWARD_URL) {
+      try {
+        const forwarded = await fetch(SUB_FORWARD_URL, {
+          method: "POST",
+          headers: {
+            "Content-Type": req.headers.get("content-type") || "application/json",
+            "x-squad-encrypted-body": req.headers.get("x-squad-encrypted-body") || "",
+          },
+          body: raw,
+        });
+        return new Response(await forwarded.text(), { status: forwarded.status });
+      } catch (e) {
+        console.error("MKD subscription webhook relay failed", e);
+        return new Response("Relay failed", { status: 502 });
+      }
+    }
+    return json({ received: true, ignored: true }, 200, req);
+  }
+
+  if (String(Event || "").toLowerCase() !== "charge_successful" ||
+      String(Body?.transaction_status || "").toLowerCase() !== "success") {
+    return json({ received: true, ignored: true }, 200, req);
+  }
+  try {
+    const r = await applySubscriptionPayment(
+      String(Body?.transaction_ref || ""),
+      Number(Body?.amount) || 0,
+      Body?.payment_information?.token_id || null,
+      Body?.email || null,
+      Body,
+    );
+    return json({ received: true, applied: !!r?.applied, already_paid: !!r?.already_paid }, 200, req);
+  } catch (e) {
+    console.error("MKD subscription webhook apply", e);
+    return json({ error: "Webhook processing failed" }, 500, req);
+  }
+}
+async function subscriptionCallback(req: Request): Promise<Response> {
+  const ref = new URL(req.url).searchParams.get("transaction_ref") ||
+    new URL(req.url).searchParams.get("reference") || "";
+  if (ref) {
+    try {
+      const rows = await sbGet("mkd_subscription_payments", {
+        reference: `eq.${ref}`,
+        select: "status",
+        limit: "1",
+      });
+      if (rows[0] && rows[0].status !== "success") {
+        const v = await verifySubSquad(ref);
+        if (v && String(v.transaction_status || "").toLowerCase() === "success") {
+          const meta = parseMeta(v.meta);
+          const metaOk = (!meta.kind && !meta.site) ||
+            (meta.kind === "subscription" && meta.site === MKD_SITE_ID);
+          if (metaOk) {
+            const info = (v.payment_information || {}) as Record<string, unknown>;
+            await applySubscriptionPayment(
+              ref,
+              Number(v.transaction_amount) || 0,
+              (info.token_id as string) || null,
+              (v.email as string) || null,
+              v,
+            );
+          }
+        }
+      }
+    } catch (e) {
+      console.error("MKD subscription callback", e);
+    }
+  }
+  return new Response(null, {
+    status: 302,
+    headers: { Location: `${DASHBOARD_URL}?subscribed=1`, "Cache-Control": "no-store" },
+  });
+}
+async function subscriptionReconcile(req: Request): Promise<Response> {
+  const key = req.headers.get("x-api-key") || new URL(req.url).searchParams.get("api_key") || "";
+  if (!CRON_KEY || !timingSafeEqualStr(key, CRON_KEY)) return text("FORBIDDEN", 403);
+  if (!SUB_SECRET) return json({ checked: 0, applied: 0, reason: "not configured" }, 200, req);
+  const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
+  const rows = await sbGet("mkd_subscription_payments", {
+    status: "eq.pending",
+    created_at: `gte.${since}`,
+    select: "reference,amount",
+    order: "created_at.asc",
+    limit: "25",
+  });
+  let applied = 0;
+  let alreadyPaid = 0;
+  for (const row of rows || []) {
+    try {
+      const v = await verifySubSquad(row.reference);
+      if (!v || String(v.transaction_status || "").toLowerCase() !== "success") continue;
+      const meta = parseMeta(v.meta);
+      if ((meta.kind && meta.kind !== "subscription") ||
+          (meta.site && meta.site !== MKD_SITE_ID)) continue;
+      const info = (v.payment_information || {}) as Record<string, unknown>;
+      const r = await applySubscriptionPayment(
+        row.reference,
+        Number(v.transaction_amount) || Number(row.amount) || 0,
+        (info.token_id as string) || null,
+        (v.email as string) || null,
+        v,
+      );
+      if (r?.applied) applied++;
+      else if (r?.already_paid) alreadyPaid++;
+    } catch (e) {
+      console.error("MKD subscription reconcile", row.reference, e);
+    }
+  }
+  return json({ checked: (rows || []).length, applied, already_paid: alreadyPaid }, 200, req);
 }
 
 // ---------- plan / router parsing ----------
@@ -379,7 +688,7 @@ function posStatNumbers(row: any) {
     revenue_lifetime: Number(row?.revenue_lifetime || 0),
   };
 }
-async function handleNetworks(req: Request): Promise<Response> {
+async function handleNetworks(req: Request, sub: any): Promise<Response> {
   const nets = await activeNetworks();
   const [stats, posStats] = await Promise.all([
     sbRpc("mkd_network_stats"),
@@ -387,13 +696,23 @@ async function handleNetworks(req: Request): Promise<Response> {
   ]);
   const byId = new Map((stats || []).map((s: any) => [String(s.network_id), s]));
   const posById = new Map((posStats || []).map((s: any) => [String(s.network_id), s]));
+  const amount = Math.round(subscriptionAmount(sub) / 100);
+  const active = subscriptionActive(sub);
   return json({
     success: true,
+    subscription: {
+      active,
+      status: active ? "active" : (sub.status === "locked" ? "locked" : "expired"),
+      paid_until: sub.paid_until,
+      monthly_amount: amount,
+      amount_due: amount,
+      billing_day: "1st of every month, 00:00 WAT",
+    },
     tenant: {
       name: "MKD",
-      status: "active",
-      paid_until: null,
-      amount_due: 0,
+      status: active ? "active" : "expired",
+      paid_until: sub.paid_until,
+      amount_due: amount,
       network_count: nets.length,
     },
     networks: nets.map((n) => {
@@ -856,12 +1175,20 @@ async function handleSync(req: Request): Promise<Response> {
   }, 200, req);
 }
 
-// ---------- licence status (informational; MKD has no subscription lock) ----------
+// ---------- licence status (shared with the optional router kill-switch) ----------
 async function handleLicence(req: Request): Promise<Response> {
   const network = await networkByKey(req);
   if (!network) return json({ error: "Invalid API key" }, 401, req);
+  const sub = await getSubscription();
+  const paid = subscriptionActive(sub);
+  const amount = Math.round(subscriptionAmount(sub) / 100);
   return json({
-    active: network.status === "active",
+    active: paid && network.status === "active",
+    subscription_status: paid ? "active" : (sub.status === "locked" ? "locked" : "expired"),
+    paid_until: sub.paid_until,
+    monthly_amount: amount,
+    amount_due: amount,
+    billing_day: "1st of every month, 00:00 WAT",
     network: network.name,
     slug: network.slug,
     server_time: new Date().toISOString(),
@@ -931,15 +1258,22 @@ Deno.serve(async (req: Request) => {
   try {
     if (path === "/health" && req.method === "GET") {
       const nets = await activeNetworks();
+      const sub = await getSubscription();
       return json({
         status: "OK",
         service: "MKD-WiFi dashboard",
         tenant: "MKD",
         networks: nets.length,
+        subscription_active: subscriptionActive(sub),
+        paid_until: sub.paid_until,
         server_time: new Date().toISOString(),
       }, 200, req);
     }
     if (path === "/api/login" && req.method === "POST") return await handleLogin(req);
+    if (path === "/api/subscription/status" && req.method === "GET") return await subscriptionStatus(req);
+    if (path === "/api/subscription-webhook" && req.method === "POST") return await subscriptionWebhook(req);
+    if (path === "/api/subscription/reconcile" && req.method === "POST") return await subscriptionReconcile(req);
+    if (path === "/subscription-callback" && req.method === "GET") return await subscriptionCallback(req);
 
     if (path === "/api/mikhmon-sync" && req.method === "POST") return await handleSync(req);
     if (path === "/api/pos/sync" && req.method === "POST") return await handlePosSync(req);
@@ -949,8 +1283,17 @@ Deno.serve(async (req: Request) => {
     const session = await currentSession(req);
     if (!session) return json({ error: "Unauthorized" }, 401, req);
 
-    if (path === "/api/networks" && req.method === "GET") return await handleNetworks(req);
+    // Logout and starting a subscription checkout must work while expired.
     if (path === "/api/logout" && req.method === "POST") return await handleLogout(req, session);
+    if (path === "/api/subscription/initiate" && req.method === "POST") {
+      return await subscriptionInitiate(req, session);
+    }
+
+    // Hard subscription gate: no grace period after paid_until.
+    const sub = await getSubscription();
+    if (!subscriptionActive(sub)) return json(subscriptionGate(sub), 402, req);
+
+    if (path === "/api/networks" && req.method === "GET") return await handleNetworks(req, sub);
     if (path === "/api/change-password" && req.method === "POST") {
       return await handleChangePassword(req, session);
     }

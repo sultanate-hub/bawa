@@ -104,7 +104,7 @@ h1, h2, h3 { font-family: var(--heading); letter-spacing: 0.2px; }
 .btn-danger { color: #fff; background: linear-gradient(135deg, #ff8b8b, #e25555); box-shadow: 0 14px 30px rgba(226, 85, 85, 0.25); }
 .btn-block { width: 100%; }
 
-input[type="text"], input[type="password"], input[type="search"], input[type="number"] {
+input[type="text"], input[type="password"], input[type="search"], input[type="number"], input[type="email"] {
   width: 100%; min-height: 46px; padding: 11px 14px;
   color: var(--text); background: rgba(3, 12, 22, 0.62);
   border: 1px solid var(--line); border-radius: 13px;
@@ -113,6 +113,21 @@ input[type="text"], input[type="password"], input[type="search"], input[type="nu
 }
 input::placeholder { color: #6d839d; }
 input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216, 0.12); background: rgba(3, 12, 22, 0.86); }
+
+.pw-field { position: relative; }
+.pw-field input { padding-right: 48px; }
+.pw-toggle {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 36px; height: 36px; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 10px; background: transparent; color: var(--faint);
+  transition: color 0.16s ease, background 0.16s ease;
+}
+.pw-toggle:hover { color: var(--mint); background: rgba(98, 227, 216, 0.08); }
+.pw-toggle:focus-visible { outline: 2px solid var(--mint); outline-offset: 1px; color: var(--mint); }
+.pw-toggle svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.pw-toggle .eye-off { display: none; }
+.pw-toggle.is-visible .eye-open { display: none; }
+.pw-toggle.is-visible .eye-off { display: block; }
 
 .pill {
   display: inline-flex; align-items: center; gap: 6px;
@@ -183,6 +198,41 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
 .login__panel .btn { margin-top: 20px; min-height: 48px; }
 .login__foot { margin-top: 22px; color: var(--faint); font-size: 11.5px; letter-spacing: 0.35px; text-align: center; }
 
+/* =========================== SUBSCRIPTION ========================== */
+.pay { min-height: 100vh; display: grid; place-items: center; padding: 28px 18px; }
+.pay__card {
+  width: min(520px, 100%); padding: 30px 28px 22px; border-radius: 28px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(155deg, rgba(12, 42, 68, 0.9), rgba(5, 18, 33, 0.92));
+  -webkit-backdrop-filter: blur(20px) saturate(120%); backdrop-filter: blur(20px) saturate(120%);
+  box-shadow: 0 34px 90px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  animation: rise 0.28s ease;
+}
+.pay__top { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; }
+.pay__logo {
+  width: 74px; height: 74px; flex: 0 0 74px; padding: 4px; border-radius: 50%;
+  background: conic-gradient(from 140deg, var(--mint), rgba(21, 181, 196, 0.2), var(--sky), var(--mint));
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4), 0 0 28px rgba(21, 181, 196, 0.22);
+}
+.pay__logo img { width: 100%; height: 100%; display: block; border-radius: 50%; object-fit: cover; background: #06131f; }
+.pay__card h1 { margin-top: 5px; font-size: clamp(26px, 4vw, 34px); font-weight: 800; line-height: 1.08; }
+.pay__lead { color: var(--muted); font-size: 14px; line-height: 1.65; margin-bottom: 18px; }
+.pay__amount { font-family: var(--heading); font-size: clamp(38px, 7vw, 52px); font-weight: 800; line-height: 1; letter-spacing: -0.5px; color: var(--mint); }
+.pay__amount-note { margin-top: 8px; color: var(--faint); font-size: 11.5px; letter-spacing: 0.35px; }
+.pay__meta { display: flex; flex-direction: column; gap: 7px; margin: 18px 0 4px; }
+.pay__meta > div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 12px; border-radius: 11px; background: rgba(3, 13, 25, 0.42); border: 1px solid rgba(147, 230, 238, 0.08); font-size: 12px; }
+.pay__meta > div span:first-child { color: var(--faint); }
+.pay__meta > div span:last-child { color: var(--text); font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.pay__card label { display: block; margin: 16px 0 7px; font-size: 11px; font-weight: 700; letter-spacing: 0.7px; text-transform: uppercase; color: var(--sky); }
+.pay__card label span { color: var(--faint); font-weight: 500; letter-spacing: 0; text-transform: none; }
+.pay__card .err { margin-top: 8px; }
+.pay__card .btn-block { margin-top: 9px; min-height: 44px; }
+.pay__card #payBtn { margin-top: 18px; min-height: 48px; }
+.pay__card #payLogout { margin-top: 12px; }
+.btn-link { min-height: 38px; background: transparent; border-color: transparent; color: var(--faint); font-size: 12.5px; font-weight: 600; box-shadow: none; }
+.btn-link:hover:not(:disabled) { color: var(--mint); background: transparent; }
+@media (max-width: 760px) { .pay__card { padding: 24px 20px 18px; border-radius: 24px; } }
+
 /* =============================== SHELL ============================== */
 .app { min-height: 100vh; display: grid; grid-template-columns: 264px minmax(0, 1fr); }
 .sidebar {
@@ -242,6 +292,13 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
 .view-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 24px; }
 .view-head h1 { margin-top: 8px; font-size: clamp(28px, 3.2vw, 42px); font-weight: 800; line-height: 1.04; letter-spacing: -0.3px; }
 .view-actions { display: flex; align-items: center; gap: 10px; padding-top: 24px; flex-wrap: wrap; justify-content: flex-end; }
+.head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; padding-top: 16px; }
+.btn-head {
+  min-height: 38px; padding: 8px 14px; font-size: 12.5px; color: var(--sky);
+  border-color: var(--line-strong); background: rgba(147, 230, 238, 0.07);
+}
+.btn-head:hover:not(:disabled) { color: var(--text); background: rgba(98, 227, 216, 0.14); }
+.side-status small + small { margin-top: 4px; }
 .live-chip {
   display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; padding: 8px 13px;
   border-radius: 999px; border: 1px solid var(--line); background: rgba(6, 24, 42, 0.6);
@@ -505,6 +562,7 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
   .login__panel { padding: 30px 26px 28px; }
   .view-head { flex-direction: column; }
   .view-actions { padding-top: 0; justify-content: flex-start; }
+  .head-actions { padding-top: 0; justify-content: flex-start; }
   .live-chip { margin-top: 0; }
   .network-grid { grid-template-columns: 1fr; }
   .toolbar { align-items: stretch; }
