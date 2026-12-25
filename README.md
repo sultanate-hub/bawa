@@ -2,7 +2,7 @@
 
 Standalone dashboard and backend for **MKD-WiFi** (`bawa.dreamhatcher.ink`), built for `sultanate-hub/bawa`.
 
-MKD is a separate network and business from Maktub. This repository does **not** read or write any Maktub tenant, admin, session, network, voucher, POS client or payment table, and Maktub accounts cannot sign in here.
+MKD-WiFi is a standalone network and business. This repository owns and uses only its own MKD admin login, sessions, network, voucher mirror, POS clients, payments and Edge Function. Other networks are never read, written or managed here, and accounts from other networks cannot sign in.
 
 ## What is in this repository
 
@@ -16,7 +16,7 @@ MKD is a separate network and business from Maktub. This repository does **not**
 
 ## Visual identity
 
-Deep navy glass interface with the MKD hotspot palette (`#15b5c4`, `#62e3d8`, `#93e6ee`), MKD logo, MKD background image and a sidebar control-room layout. It is intentionally not a recolour of the Maktub dashboard.
+Deep navy glass interface with the MKD hotspot palette (`#15b5c4`, `#62e3d8`, `#93e6ee`), MKD logo, MKD background image and a sidebar control-room layout. The visual identity is designed specifically for MKD-WiFi.
 
 ## Backend isolation
 
@@ -95,6 +95,6 @@ The POS router policy/gating script is installed only after POS VLAN inventory s
 
 ## Safety notes
 
-- This dashboard is for MKD only. Do not point Maktub router scripts, Maktub tenants or Maktub admins at the MKD function or tables.
+- This dashboard is for MKD only. Do not point other networks' router scripts, tenants or admins at the MKD function or tables.
 - Live POS gating/cutover must not be enabled before inventory sync is checked on the router and existing POS devices are approved for treatment.
 - Never commit API keys, passwords, session IDs or private keys.

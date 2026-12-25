@@ -1,9 +1,9 @@
 // =====================================================================
-// MKD-WiFi dashboard — Supabase Edge Function (isolated from Maktub)
+// MKD-WiFi dashboard — Supabase Edge Function (standalone)
 // ---------------------------------------------------------------------
 // Own admin login/sessions, own network, own voucher mirror, own POS
-// clients and payments (all public.mkd_* objects). No Maktub table is read
-// or written by this function.
+// clients and payments (all public.mkd_* objects). No other network's
+// table is read or written by this function.
 // =====================================================================
 
 const enc = new TextEncoder();

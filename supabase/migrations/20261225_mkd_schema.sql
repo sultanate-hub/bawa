@@ -1,12 +1,11 @@
 -- =====================================================================
 -- MKD-WiFi dashboard — isolated schema
 -- ---------------------------------------------------------------------
--- MKD lives in the same Supabase project as Maktub but owns every table,
--- admin login, session, network, client and payment row it reads or writes.
--- Nothing here touches the Maktub tables, so Maktub stays exactly 2 networks.
+-- MKD owns every table, admin login, session, network, client and payment
+-- row it reads or writes. Nothing here touches any other network's data.
 -- =====================================================================
 
--- ---------- admin login (separate from Maktub admin_users) ----------
+-- ---------- admin login (MKD-only accounts) ----------
 create table if not exists public.mkd_admin_users (
   id bigserial primary key,
   username text not null unique,
@@ -148,7 +147,7 @@ grant usage, select on sequence public.mkd_admin_users_id_seq,
   public.mkd_pos_payments_id_seq, public.mkd_activity_log_id_seq to service_role;
 
 -- =====================================================================
--- Voucher + POS stats (same calculations as Maktub, on MKD's own rows)
+-- Voucher + POS stats (calculated on MKD's own rows)
 -- =====================================================================
 create or replace function public.mkd_network_stats()
 returns table (
