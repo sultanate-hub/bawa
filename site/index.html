@@ -157,54 +157,42 @@
 
           <div class="stat-grid" id="netStats"></div>
 
-          <div class="split">
-            <section class="panel">
-              <div class="panel-head">
-                <div>
-                  <h2>WiFi clients</h2>
-                  <p>Live voucher mirror from the router · active first, then expired, then unused</p>
-                </div>
+          <section class="panel clients-panel">
+            <div class="panel-head">
+              <div>
+                <h2>WiFi clients</h2>
+                <p>Live voucher mirror from the router · active first, then expired, then unused</p>
               </div>
-              <div class="toolbar">
-                <div class="search-box">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm0-2a8 8 0 1 1-4.9 14.3l-4 4-1.4-1.4 4-4A8 8 0 0 1 10 2Z"/></svg>
-                  <input id="search" type="search" placeholder="Search user or MAC" autocomplete="off" spellcheck="false" aria-label="Search hotspot users">
-                </div>
-                <div class="tabs" id="statusTabs">
-                  <button class="tab is-active" data-status="all" type="button">All</button>
-                  <button class="tab" data-status="online" type="button">Online</button>
-                  <button class="tab" data-status="active" type="button">Active</button>
-                  <button class="tab" data-status="expired" type="button">Expired</button>
-                  <button class="tab" data-status="unused" type="button">Unused</button>
-                </div>
+            </div>
+            <div class="toolbar">
+              <div class="search-box">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12Zm0-2a8 8 0 1 1-4.9 14.3l-4 4-1.4-1.4 4-4A8 8 0 0 1 10 2Z"/></svg>
+                <input id="search" type="search" placeholder="Search user or MAC" autocomplete="off" spellcheck="false" aria-label="Search hotspot users">
               </div>
-              <div class="table-scroll">
-                <table class="data-table users-table">
-                  <thead>
-                    <tr><th>Username</th><th>Plan</th><th>MAC</th><th>Status</th><th>Expires</th><th>Last seen</th></tr>
-                  </thead>
-                  <tbody id="usersBody"></tbody>
-                </table>
+              <div class="tabs" id="statusTabs">
+                <button class="tab is-active" data-status="all" type="button">All</button>
+                <button class="tab" data-status="online" type="button">Online</button>
+                <button class="tab" data-status="active" type="button">Active</button>
+                <button class="tab" data-status="expired" type="button">Expired</button>
+                <button class="tab" data-status="unused" type="button">Unused</button>
               </div>
-              <div class="pager">
-                <span id="pageInfo">—</span>
-                <div class="pager__btns">
-                  <button id="prevPage" type="button">Prev</button>
-                  <button id="nextPage" type="button">Next</button>
-                </div>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table users-table">
+                <thead>
+                  <tr><th>Username</th><th>Plan</th><th>MAC</th><th>Status</th><th>Expires</th><th>Last seen</th></tr>
+                </thead>
+                <tbody id="usersBody"></tbody>
+              </table>
+            </div>
+            <div class="pager">
+              <span id="pageInfo">—</span>
+              <div class="pager__btns">
+                <button id="prevPage" type="button">Prev</button>
+                <button id="nextPage" type="button">Next</button>
               </div>
-            </section>
-
-            <aside class="panel activity-panel">
-              <div class="panel-head">
-                <div>
-                  <h2>Activity</h2>
-                  <p>Latest sync and POS events</p>
-                </div>
-              </div>
-              <div class="activity" id="activityList"></div>
-            </aside>
-          </div>
+            </div>
+          </section>
         </section>
 
         <!-- ============================ POS ============================ -->

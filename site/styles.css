@@ -28,6 +28,7 @@
   --gold-soft: rgba(246, 196, 83, 0.14);
   --coral-soft: rgba(255, 122, 122, 0.14);
   --green-soft: rgba(74, 222, 128, 0.13);
+  --blue-soft: rgba(108, 182, 255, 0.14);
   --radius: 22px;
   --heading: "Bahnschrift", "Aptos Display", "Segoe UI Variable Display", "Trebuchet MS", sans-serif;
   --body: "Segoe UI Variable Text", "Aptos", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -135,7 +136,8 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
   font-size: 11px; font-weight: 700; letter-spacing: 0.25px; white-space: nowrap;
   border: 1px solid transparent;
 }
-.pill.live, .pill.online, .pill.active { color: var(--green); background: var(--green-soft); border-color: rgba(74, 222, 128, 0.26); }
+.pill.live, .pill.online { color: var(--green); background: var(--green-soft); border-color: rgba(74, 222, 128, 0.26); }
+.pill.active { color: var(--blue); background: var(--blue-soft); border-color: rgba(108, 182, 255, 0.3); }
 .pill.pending, .pill.unused { color: var(--gold); background: var(--gold-soft); border-color: rgba(246, 196, 83, 0.28); }
 .pill.expired { color: var(--coral); background: var(--coral-soft); border-color: rgba(255, 122, 122, 0.26); }
 .pill.stopped { color: var(--rose); background: rgba(255, 143, 177, 0.13); border-color: rgba(255, 143, 177, 0.28); }
@@ -363,8 +365,10 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
 .stat label { display: block; color: var(--faint); font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
 .stat b { display: block; margin: 8px 0 5px; font-family: var(--heading); font-size: 30px; line-height: 1.05; font-weight: 800; overflow-wrap: anywhere; }
 .stat small { display: block; color: var(--faint); font-size: 10.5px; line-height: 1.35; }
-.stat.online::after, .stat.active::after { background: var(--green); }
-.stat.online b, .stat.active b { color: var(--green); }
+.stat.online::after { background: var(--green); }
+.stat.online b { color: var(--green); }
+.stat.active::after { background: var(--blue); }
+.stat.active b { color: var(--blue); }
 .stat.expired::after { background: var(--coral); }
 .stat.expired b { color: var(--coral); }
 .stat.pending::after { background: var(--gold); }
@@ -423,7 +427,10 @@ input:focus { border-color: var(--mint); box-shadow: 0 0 0 4px rgba(98, 227, 216
 .data-table td.name { color: var(--text); font-weight: 700; }
 .data-table .empty-row { padding: 36px 22px !important; text-align: center; color: var(--faint); white-space: normal; line-height: 1.65; }
 .empty-row__inner { position: sticky; left: 0; max-width: min(580px, calc(100vw - 96px)); margin: 0 auto; }
-.users-table { min-width: 690px; }
+.users-table { min-width: 780px; }
+.clients-panel .data-table { font-size: 13.5px; }
+.clients-panel .data-table th { padding-top: 13px; padding-bottom: 13px; }
+.clients-panel .data-table td { padding-top: 15px; padding-bottom: 15px; }
 .pos-table { min-width: 940px; }
 .pay-table { min-width: 800px; }
 

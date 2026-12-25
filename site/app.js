@@ -356,7 +356,7 @@ function renderOverview() {
           <div class="net-section__head"><span>Hotspot vouchers</span><small>${Number(n.unused || 0)} unused</small></div>
           <div class="metrics">
             <div class="metric"><b style="color:var(--green)">${Number(n.online || 0)}</b><span>Online</span></div>
-            <div class="metric"><b>${Number(n.active || 0)}</b><span>Active</span></div>
+            <div class="metric"><b style="color:var(--blue)">${Number(n.active || 0)}</b><span>Active</span></div>
             <div class="metric"><b style="color:var(--coral)">${Number(n.expired || 0)}</b><span>Expired</span></div>
             <div class="metric"><b style="color:var(--sky)">${Number(n.total || 0)}</b><span>Total</span></div>
           </div>
@@ -423,7 +423,6 @@ async function openNetwork(slug) {
   $("netActions").classList.add("hidden");
   $("netStats").innerHTML = "";
   $("usersBody").innerHTML = emptyRow(6, "Loading hotspot users…");
-  $("activityList").innerHTML = "";
   $("pageInfo").textContent = "—";
   showView("network");
   await refreshNetwork(slug, false);
@@ -457,7 +456,6 @@ async function refreshNetwork(slug, quiet = false) {
     touchLast("Network refreshed");
     if (!quiet) {
       await loadUsers(1);
-      await loadActivity();
     }
   } catch (ex) {
     if (ex.status !== 401 && !quiet) notify(ex.message || "Could not load network");
@@ -495,24 +493,6 @@ async function loadUsers(page) {
   } catch (ex) {
     if (ex.status !== 401) notify(ex.message || "Could not load hotspot users");
   }
-}
-
-async function loadActivity() {
-  const slug = state.net.slug;
-  if (!slug) return;
-  try {
-    const d = await api(`/api/network/${encodeURIComponent(slug)}/activity`);
-    if (state.view !== "network" || state.net.slug !== slug) return;
-    const rows = Array.isArray(d.data) ? d.data : [];
-    $("activityList").innerHTML = rows.length ? rows.map((a) => {
-      const icon = a.level === "pos" ? "₦" : (a.level === "sync" ? "↻" : "•");
-      const cls = a.level === "pos" ? "ok" : (a.level === "sync" ? "" : "warn");
-      return `<div class="act">
-        <div class="act-ic ${cls}">${icon}</div>
-        <div><div class="act-msg">${esc(a.message)}</div><div class="act-time">${esc(when(a.created_at, true))}</div></div>
-      </div>`;
-    }).join("") : '<div class="empty-state" style="padding:26px 14px;font-size:12px">No activity yet.</div>';
-  } catch (_) {}
 }
 
 $("backBtn").addEventListener("click", () => { goOverview(); });
